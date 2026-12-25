@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f766e" />
+  <title>TMA — حاسبة Course</title>
+  <style>
+    :root {
+      --bg: #0b1315;
+      --card: #132024;
+      --accent: #14b8a6;
+      --red: #ef4444;
+      --green: #22c55e;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #23383f;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px 16px 48px;
+    }
+    .app { max-width: 480px; margin: 0 auto; }
+    h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: 1px; }
+    p.sub { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 14px;
+    }
+    .card h2 { margin: 0 0 14px; font-size: 17px; color: var(--accent); }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 17px;
+      margin-bottom: 14px;
+      outline: none;
+    }
+    input:focus { border-color: var(--accent); }
+    .aob-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .side-btn {
+      padding: 12px;
+      border-radius: 12px;
+      border: 2px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .side-btn.active-r {
+      border-color: var(--red);
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+    }
+    .side-btn.active-g {
+      border-color: var(--green);
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+    }
+    .actions { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+    button.calc {
+      padding: 13px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #042f2e;
+      font-weight: 800;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    button.clear {
+      padding: 13px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .result {
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 12px;
+      background: rgba(20, 184, 166, 0.1);
+      border: 1px solid rgba(20, 184, 166, 0.35);
+      display: none;
+    }
+    .res-main {
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--accent);
+      margin-bottom: 8px;
+      direction: ltr;
+      text-align: center;
+    }
+    .res-steps {
+      font-size: 13px;
+      color: #cbd5e1;
+      line-height: 1.8;
+      border-top: 1px solid rgba(20, 184, 166, 0.25);
+      padding-top: 8px;
+      direction: ltr;
+      text-align: left;
+    }
+    .error {
+      margin-top: 12px;
+      color: #fca5a5;
+      font-size: 13px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>TMA</h1>
+    <p class="sub">حاسبة Target Course</p>
+
+    <div class="card">
+      <h2>Course = Reverse Bearing - (±AOB)</h2>
+
+      <label>Bearing (°)</label>
+      <input id="bearing" type="number" step="0.1" min="0" max="360" placeholder="مثال: 120" />
+
+      <label>AOB (°)</label>
+      <input id="aob" type="number" step="0.1" min="0" max="180" placeholder="مثال: 30" />
+
+      <label>اتجاه AOB</label>
+      <div class="aob-row">
+        <button type="button" id="btnR" class="side-btn active-r" onclick="setSide('R')">R (سالب -)</button>
+        <button type="button" id="btnG" class="side-btn" onclick="setSide('G')">G (موجب +)</button>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="calc" onclick="calculate()">احسب Course</button>
+        <button type="button" class="clear" onclick="resetForm()">مسح</button>
+      </div>
+
+      <div id="err" class="error"></div>
+      <div id="res" class="result"></div>
+    </div>
+  </div>
+
+  <script>
+    let side = 'R';
+
+    function setSide(s) {
+      side = s;
+      const btnR = document.getElementById('btnR');
+      const btnG = document.getElementById('btnG');
+      btnR.className = 'side-btn' + (s === 'R' ? ' active-r' : '');
+      btnG.className = 'side-btn' + (s === 'G' ? ' active-g' : '');
+    }
+
+    function normalize360(deg) {
+      let x = deg % 360;
+      if (x < 0) x += 360;
+      return x;
+    }
+
+    function fmt(n) {
+      return Number.isInteger(n) ? n.toFixed(0) : n.toFixed(1);
+    }
+
+    function calculate() {
+      const bVal = parseFloat(document.getElementById('bearing').value);
+      const aVal = parseFloat(document.getElementById('aob').value);
+      const err = document.getElementById('err');
+      const res = document.getElementById('res');
+
+      err.style.display = 'none';
+      res.style.display = 'none';
+
+      if (isNaN(bVal) || isNaN(aVal)) {
+        err.textContent = 'من فضلك أدخل قيم Bearing و AOB أولاً.';
+        err.style.display = 'block';
+        return;
+      }
+
+      const bearing = normalize360(bVal);
+      const revBearing = bearing < 180 ? bearing + 180 : bearing - 180;
+      const signedAOB = side === 'R' ? -aVal : aVal;
+      const rawCourse = revBearing - signedAOB;
+      const course = normalize360(rawCourse);
+
+      const signStr = side === 'R' ? `-${fmt(aVal)}` : `+${fmt(aVal)}`;
+
+      res.innerHTML =
+        `<div class="res-main">Course = ${fmt(course)}°</div>` +
+        `<div class="res-steps">` +
+        `Bearing = ${fmt(bearing)}°<br>` +
+        `Reverse Bearing = ${fmt(bearing)}° ${bearing < 180 ? '+' : '-'} 180° = <b>${fmt(revBearing)}°</b><br>` +
+        `AOB (${side}) = <b>${signStr}°</b><br>` +
+        `Course = ${fmt(revBearing)}° - (${signStr}°) = ${fmt(rawCourse)}°` +
+        (rawCourse !== course ? ` → <b>${fmt(course)}°</b>` : '') +
+        `</div>`;
+      res.style.display = 'block';
+    }
+
+    function resetForm() {
+      document.getElementById('bearing').value = '';
+      document.getElementById('aob').value = '';
+      document.getElementById('err').style.display = 'none';
+      document.getElementById('res').style.display = 'none';
+      setSide('R');
+    }
+  </script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f766e" />
+  <title>TMA — حاسبة المعادلات</title>
+  <style>
+    :root {
+      --bg: #0b1315;
+      --card: #132024;
+      --accent: #14b8a6;
+      --red: #ef4444;
+      --green: #22c55e;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #23383f;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px 16px 56px;
+    }
+    .app { max-width: 500px; margin: 0 auto; }
+    h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: 1px; }
+    p.sub { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      padding: 11px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      border-color: var(--accent);
+      background: rgba(20, 184, 166, 0.16);
+      color: var(--text);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 14px;
+    }
+    .card h2 { margin: 0 0 14px; font-size: 16px; color: var(--accent); }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    input {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 16px;
+      margin-bottom: 12px;
+      outline: none;
+    }
+    input:focus { border-color: var(--accent); }
+    .side-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .side-btn {
+      padding: 11px;
+      border-radius: 12px;
+      border: 2px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .side-btn.active-r {
+      border-color: var(--red);
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+    }
+    .side-btn.active-g {
+      border-color: var(--green);
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+    }
+    .actions { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+    button.calc {
+      padding: 13px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #042f2e;
+      font-weight: 800;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    button.clear {
+      padding: 13px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .result {
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 12px;
+      background: rgba(20, 184, 166, 0.1);
+      border: 1px solid rgba(20, 184, 166, 0.35);
+      display: none;
+    }
+    .res-main {
+      font-size: 25px;
+      font-weight: 800;
+      color: var(--accent);
+      margin-bottom: 8px;
+      direction: ltr;
+      text-align: center;
+    }
+    .res-steps {
+      font-size: 13px;
+      color: #cbd5e1;
+      line-height: 1.85;
+      border-top: 1px solid rgba(20, 184, 166, 0.25);
+      padding-top: 8px;
+      direction: ltr;
+      text-align: left;
+    }
+    .error {
+      margin-top: 12px;
+      color: #fca5a5;
+      font-size: 13px;
+      display: none;
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>TMA</h1>
+    <p class="sub">حاسبة معادلات الملاحة / TMA</p>
+
+    <div class="tabs">
+      <button type="button" id="tabCourse" class="tab-btn active" onclick="switchTab('course')">Course</button>
+      <button type="button" id="tabRange" class="tab-btn" onclick="switchTab('range')">Range</button>
+    </div>
+
+    <!-- Course Panel -->
+    <div id="panelCourse" class="panel active">
+      <div class="card">
+        <h2>Course = Reverse Bearing - (±AOB)</h2>
+
+        <label>Bearing (°)</label>
+        <input id="bearing" type="number" step="0.1" placeholder="مثال: 120" />
+
+        <label>AOB (°)</label>
+        <input id="aob" type="number" step="0.1" placeholder="مثال: 30" />
+
+        <label>إشارة AOB</label>
+        <div class="side-row">
+          <button type="button" id="aobR" class="side-btn active-r" onclick="setSide('aob', 'R')">R (سالب -)</button>
+          <button type="button" id="aobG" class="side-btn" onclick="setSide('aob', 'G')">G (موجب +)</button>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="calc" onclick="calcCourse()">احسب Course</button>
+          <button type="button" class="clear" onclick="resetCourse()">مسح</button>
+        </div>
+
+        <div id="courseErr" class="error"></div>
+        <div id="courseRes" class="result"></div>
+      </div>
+    </div>
+
+    <!-- Range Panel -->
+    <div id="panelRange" class="panel">
+      <div class="card">
+        <h2>Range = (OSA + TSA) / BR</h2>
+
+        <div class="row">
+          <div>
+            <label>OS</label>
+            <input id="os" type="number" step="any" placeholder="قيمة OS" />
+          </div>
+          <div>
+            <label>TS</label>
+            <input id="ts" type="number" step="any" placeholder="قيمة TS" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>BR</label>
+            <input id="br" type="number" step="any" placeholder="قيمة BR" />
+          </div>
+          <div>
+            <label>RB (°)</label>
+            <input id="rb" type="number" step="any" placeholder="زاوية RB" />
+          </div>
+        </div>
+
+        <label>إشارة RB</label>
+        <div class="side-row">
+          <button type="button" id="rbR" class="side-btn active-r" onclick="setSide('rb', 'R')">R (سالب -)</button>
+          <button type="button" id="rbG" class="side-btn" onclick="setSide('rb', 'G')">G (موجب +)</button>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="calc" onclick="calcRange()">احسب Range</button>
+          <button type="button" class="clear" onclick="resetRange()">مسح</button>
+        </div>
+
+        <div id="rangeErr" class="error"></div>
+        <div id="rangeRes" class="result"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let aobSide = 'R';
+    let rbSide = 'R';
+
+    function switchTab(tab) {
+      const isCourse = tab === 'course';
+      document.getElementById('tabCourse').className = 'tab-btn' + (isCourse ? ' active' : '');
+      document.getElementById('tabRange').className = 'tab-btn' + (!isCourse ? ' active' : '');
+      document.getElementById('panelCourse').className = 'panel' + (isCourse ? ' active' : '');
+      document.getElementById('panelRange').className = 'panel' + (!isCourse ? ' active' : '');
+    }
+
+    function setSide(target, s) {
+      if (target === 'aob') {
+        aobSide = s;
+        document.getElementById('aobR').className = 'side-btn' + (s === 'R' ? ' active-r' : '');
+        document.getElementById('aobG').className = 'side-btn' + (s === 'G' ? ' active-g' : '');
+      } else {
+        rbSide = s;
+        document.getElementById('rbR').className = 'side-btn' + (s === 'R' ? ' active-r' : '');
+        document.getElementById('rbG').className = 'side-btn' + (s === 'G' ? ' active-g' : '');
+      }
+    }
+
+    function normalize360(deg) {
+      let x = deg % 360;
+      if (x < 0) x += 360;
+      return x;
+    }
+
+    function fmt(n, digits = 2) {
+      if (Math.abs(n - Math.round(n)) < 1e-9) return String(Math.round(n));
+      return Number(n.toFixed(digits)).toString();
+    }
+
+    function calcCourse() {
+      const bVal = parseFloat(document.getElementById('bearing').value);
+      const aVal = parseFloat(document.getElementById('aob').value);
+      const err = document.getElementById('courseErr');
+      const res = document.getElementById('courseRes');
+
+      err.style.display = 'none';
+      res.style.display = 'none';
+
+      if (isNaN(bVal) || isNaN(aVal)) {
+        err.textContent = 'أدخل Bearing و AOB أولاً.';
+        err.style.display = 'block';
+        return;
+      }
+
+      const bearing = normalize360(bVal);
+      const revBearing = bearing < 180 ? bearing + 180 : bearing - 180;
+      const signedAOB = aobSide === 'R' ? -aVal : aVal;
+      const rawCourse = revBearing - signedAOB;
+      const course = normalize360(rawCourse);
+      const signStr = aobSide === 'R' ? `-${fmt(aVal)}` : `+${fmt(aVal)}`;
+
+      res.innerHTML =
+        `<div class="res-main">Course = ${fmt(course)}°</div>` +
+        `<div class="res-steps">` +
+        `Reverse Bearing = ${fmt(bearing)}° ${bearing < 180 ? '+' : '-'} 180° = <b>${fmt(revBearing)}°</b><br>` +
+        `AOB (${aobSide}) = <b>${signStr}°</b><br>` +
+        `Course = ${fmt(revBearing)}° - (${signStr}°) = <b>${fmt(course)}°</b>` +
+        `</div>`;
+      res.style.display = 'block';
+    }
+
+    function calcRange() {
+      const os = parseFloat(document.getElementById('os').value);
+      const ts = parseFloat(document.getElementById('ts').value);
+      const br = parseFloat(document.getElementById('br').value);
+      const rb = parseFloat(document.getElementById('rb').value);
+      const err = document.getElementById('rangeErr');
+      const res = document.getElementById('rangeRes');
+
+      err.style.display = 'none';
+      res.style.display = 'none';
+
+      if ([os, ts, br, rb].some(v => isNaN(v))) {
+        err.textContent = 'أدخل OS و TS و BR و RB أولاً.';
+        err.style.display = 'block';
+        return;
+      }
+      if (br === 0) {
+        err.textContent = 'لا يمكن القسمة على BR = 0.';
+        err.style.display = 'block';
+        return;
+      }
+
+      const signedRB = rbSide === 'R' ? -rb : rb;
+      const sinRB = Math.sin(signedRB * Math.PI / 180);
+      const osa = os * sinRB;
+      const tsa = ts * sinRB;
+      const range = (osa + tsa) / br;
+
+      res.innerHTML =
+        `<div class="res-main">Range = ${fmt(range, 3)}</div>` +
+        `<div class="res-steps">` +
+        `Signed RB (${rbSide}) = <b>${rbSide === 'R' ? '-' : '+'}${fmt(rb)}°</b><br>` +
+        `sin(RB) = <b>${fmt(sinRB, 4)}</b><br>` +
+        `OSA = <b>${fmt(osa, 3)}</b><br>` +
+        `TSA = <b>${fmt(tsa, 3)}</b><br>` +
+        `Range = (${fmt(osa, 3)} + ${fmt(tsa, 3)}) / ${fmt(br)} = <b>${fmt(range, 3)}</b>` +
+        `</div>`;
+      res.style.display = 'block';
+    }
+
+    function resetCourse() {
+      document.getElementById('bearing').value = '';
+      document.getElementById('aob').value = '';
+      document.getElementById('courseErr').style.display = 'none';
+      document.getElementById('courseRes').style.display = 'none';
+      setSide('aob', 'R');
+    }
+
+    function resetRange() {
+      document.getElementById('os').value = '';
+      document.getElementById('ts').value = '';
+      document.getElementById('br').value = '';
+      document.getElementById('rb').value = '';
+      document.getElementById('rangeErr').style.display = 'none';
+      document.getElementById('rangeRes').style.display = 'none';
+      setSide('rb', 'R');
+    }
+  </script>
+</body>
+</html>
